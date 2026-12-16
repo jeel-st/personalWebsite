@@ -66,6 +66,14 @@ resource "hcloud_server" "web" {
     app_dir            = var.app_dir
     origin_certificate = cloudflare_origin_ca_certificate.origin.certificate
     origin_private_key = tls_private_key.origin.private_key_pem
+
+    tischwette_enabled      = var.tischwette_enabled
+    tischwette_host         = local.tischwette_host
+    tischwette_repo_url     = var.tischwette_repo_url
+    tischwette_repo_branch  = var.tischwette_repo_branch
+    tischwette_admin_token  = var.tischwette_admin_token
+    tischwette_kofi_token   = var.tischwette_kofi_token
+    tischwette_display_hint = var.tischwette_display_hint
   })
 
   labels = {

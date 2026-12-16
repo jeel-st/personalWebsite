@@ -3,6 +3,7 @@
 #   1. Node.js und Caddy (Webserver) installieren
 #   2. Website von GitHub holen, bauen und als Dienst starten (über /usr/local/bin/deploy-portfolio)
 #   3. Caddy liefert die Seite per HTTPS mit dem Cloudflare-Origin-Zertifikat aus
+#   4. Optional: Tischwette (Hochzeits-App) als zweite App unter ${tischwette_host} (über /usr/local/bin/deploy-tischwette)
 # Fortschritt und Fehler auf dem Server ansehen: sudo tail -f /var/log/cloud-init-output.log
 
 package_update: true
@@ -22,6 +23,12 @@ users:
     system: true
     homedir: /opt/portfolio
     shell: /usr/sbin/nologin
+%{ if tischwette_enabled ~}
+  - name: tischwette
+    system: true
+    homedir: /opt/tischwette
+    shell: /usr/sbin/nologin
+%{ endif ~}
 
 write_files:
   # --- Zertifikat für die Verbindung Cloudflare -> Server ---
@@ -48,6 +55,15 @@ write_files:
         encode zstd gzip
         reverse_proxy 127.0.0.1:3000
       }
+%{ if tischwette_enabled ~}
+
+      # Tischwette: Caddy leitet auch die WebSockets der Live-Leinwand durch
+      ${tischwette_host} {
+        tls /etc/portfolio/certs/origin.pem /etc/portfolio/certs/origin-key.pem
+        encode zstd gzip
+        reverse_proxy 127.0.0.1:3100
+      }
+%{ endif ~}
 
   # --- Die Nuxt-App als Dienst, der bei Absturz oder Neustart automatisch wieder hochfährt ---
   - path: /etc/systemd/system/portfolio.service
@@ -105,6 +121,75 @@ write_files:
       systemctl restart portfolio
       echo "==> Fertig: $(as_app git -C "$REPO_DIR" log -1 --format='%h %s')"
 
+%{ if tischwette_enabled ~}
+  # --- Tischwette: Zugangsdaten (nur für root lesbar, systemd gibt sie an die App weiter) ---
+  # Später ändern: nano /etc/tischwette/tischwette.env && systemctl restart tischwette
+  - path: /etc/tischwette/tischwette.env
+    permissions: "0600"
+    content: |
+      ADMIN_TOKEN=${tischwette_admin_token}
+      KOFI_VERIFICATION_TOKEN=${tischwette_kofi_token}
+%{ if tischwette_display_hint != "" ~}
+      DISPLAY_HINT=${tischwette_display_hint}
+%{ endif ~}
+
+  # --- Tischwette als Dienst. Der Spielstand liegt außerhalb des Repos in /var/lib/tischwette ---
+  - path: /etc/systemd/system/tischwette.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Tischwette (Hochzeits-App)
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      User=tischwette
+      WorkingDirectory=/opt/tischwette/repo
+      EnvironmentFile=/etc/tischwette/tischwette.env
+      Environment=NODE_ENV=production HOST=127.0.0.1 PORT=3100 DATA_FILE=/var/lib/tischwette/state.json
+      StateDirectory=tischwette
+      ExecStart=/usr/bin/node src/server.js
+      Restart=always
+      RestartSec=3
+      NoNewPrivileges=true
+      ProtectSystem=strict
+      ProtectHome=true
+      PrivateTmp=true
+
+      [Install]
+      WantedBy=multi-user.target
+
+  # --- Deploy-Skript der Tischwette: neueste Version holen und neu starten (Spielstand bleibt erhalten) ---
+  - path: /usr/local/bin/deploy-tischwette
+    permissions: "0755"
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+
+      REPO_URL="${tischwette_repo_url}"
+      BRANCH="${tischwette_repo_branch}"
+      REPO_DIR=/opt/tischwette/repo
+      as_app() { sudo -u tischwette -H "$@"; }
+
+      install -d -o tischwette -g tischwette /opt/tischwette
+
+      echo "==> Code holen ($BRANCH)"
+      if [ -d "$REPO_DIR/.git" ]; then
+        as_app git -C "$REPO_DIR" fetch --depth 1 origin "$BRANCH"
+        as_app git -C "$REPO_DIR" reset --hard FETCH_HEAD
+      else
+        as_app git clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$REPO_DIR"
+      fi
+
+      echo "==> Abhängigkeiten installieren"
+      cd "$REPO_DIR"
+      as_app npm ci --omit=dev --no-audit --no-fund
+
+      echo "==> Neu starten"
+      systemctl restart tischwette
+      echo "==> Fertig: $(as_app git -C "$REPO_DIR" log -1 --format='%h %s')"
+
+%{ endif ~}
 runcmd:
   # Auslagerungsspeicher, damit der Build auch auf kleinen Servern nicht am Arbeitsspeicher scheitert
   - fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
@@ -130,4 +215,10 @@ runcmd:
   - systemctl daemon-reload
   - /usr/local/bin/deploy-portfolio
   - systemctl enable --now portfolio
+%{ if tischwette_enabled ~}
+
+  # Tischwette holen und starten
+  - /usr/local/bin/deploy-tischwette
+  - systemctl enable --now tischwette
+%{ endif ~}
   - systemctl restart caddy

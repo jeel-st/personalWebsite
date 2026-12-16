@@ -12,3 +12,12 @@ output "ssh" {
   description = "SSH-Befehl für den Server"
   value       = var.server_enabled ? "ssh root@${hcloud_server.web[0].ipv4_address}" : null
 }
+
+output "tischwette" {
+  description = "Adressen der Tischwette (Leinwand, Admin, Ko-fi-Webhook)"
+  value = local.tischwette_dns ? {
+    leinwand     = "https://${local.tischwette_host}/"
+    admin        = "https://${local.tischwette_host}/admin.html"
+    kofi_webhook = "https://${local.tischwette_host}/webhooks/kofi"
+  } : null
+}

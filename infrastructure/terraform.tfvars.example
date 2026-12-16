@@ -4,6 +4,14 @@
 hcloud_token         = "HIER_HETZNER_TOKEN_EINTRAGEN"
 cloudflare_api_token = "HIER_CLOUDFLARE_TOKEN_EINTRAGEN"
 
+# Tischwette (Hochzeits-App unter tischwette.<domain>):
+# Admin-Passwort, z. B. erzeugen mit: openssl rand -base64 24
+tischwette_admin_token = "HIER_LANGES_ADMIN_PASSWORT"
+# Aus Ko-fi → Settings → API → Webhooks (leer lassen = nur Testzahlungen)
+tischwette_kofi_token = ""
+# tischwette_display_hint = "ko-fi.com/brautpaar · in die Nachricht: „Tisch 7“"
+# tischwette_enabled      = false   # Tischwette nach der Hochzeit wieder abschalten
+
 # Optional, die Standardwerte stehen in variables.tf:
 # location        = "fsn1"
 # server_type     = "cx23"

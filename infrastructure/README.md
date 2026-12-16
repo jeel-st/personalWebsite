@@ -1,9 +1,11 @@
 # Infrastruktur für joel-starkov.com
 
 Terraform baut einen Hetzner-Server, richtet DNS bei Cloudflare ein und liefert die Website per HTTPS aus.
+Auf demselben Server läuft optional die **Tischwette** (Hochzeits-App) unter `tischwette.joel-starkov.com`.
 
 ```
-Besucher --HTTPS--> Cloudflare --HTTPS (Origin-Zertifikat)--> Hetzner-Server: Caddy --> Nuxt (Node.js)
+Besucher --HTTPS--> Cloudflare --HTTPS (Origin-Zertifikat)--> Hetzner-Server: Caddy --> Nuxt (Node.js, Port 3000)
+                                                                                 └--> Tischwette (Node.js, Port 3100)
 ```
 
 ## Einmalig einrichten
@@ -29,6 +31,7 @@ Besucher --HTTPS--> Cloudflare --HTTPS (Origin-Zertifikat)--> Hetzner-Server: Ca
 | Server abbauen (Zertifikat & Co. bleiben) | `terraform apply -var server_enabled=false` |
 | Alles komplett löschen | `terraform destroy` |
 | Neue Code-Version auf den Server bringen | `ssh root@<IP> deploy-portfolio` |
+| Neue Version der Tischwette (Spielstand bleibt) | `ssh root@<IP> deploy-tischwette` |
 
 Nach `terraform apply` braucht der Server noch **ca. 3–5 Minuten**, bis die Seite erreichbar ist
 (Pakete installieren, Website bauen). Fortschritt ansehen:
@@ -38,6 +41,39 @@ ssh root@<IP> tail -f /var/log/cloud-init-output.log
 ```
 
 Die IP und den fertigen SSH-Befehl zeigt `terraform output` an.
+
+## Tischwette (Hochzeits-App)
+
+Code: <https://github.com/jeel-st/paypal-visibility>. Das Repo muss **öffentlich** sein, der Server klont ohne Zugangsdaten.
+
+1. In `terraform.tfvars` `tischwette_admin_token` setzen (mind. 16 Zeichen, z. B. `openssl rand -base64 24`)
+   und, sobald vorhanden, `tischwette_kofi_token`.
+2. Cloud-init läuft nur beim ersten Start. Damit die Tischwette auf einen schon laufenden Server kommt,
+   den Server einmal neu aufbauen (die Website ist dabei ca. 5 Minuten offline, DNS passt Terraform an):
+   ```bash
+   terraform apply -replace='hcloud_server.web[0]'
+   ```
+   Danach meldet sich der Server per SSH mit einem neuen Schlüssel. Den alten Eintrag entfernen mit
+   `ssh-keygen -R <IP>`.
+3. `terraform output tischwette` zeigt Leinwand, Admin und die Webhook-Adresse für Ko-fi.
+
+Zugangsdaten später ändern, **ohne** Neuaufbau (ein geänderter Wert in `terraform.tfvars` wirkt erst beim nächsten Neuaufbau):
+
+```bash
+ssh root@<IP> 'nano /etc/tischwette/tischwette.env && systemctl restart tischwette'
+```
+
+Logs ansehen: `ssh root@<IP> journalctl -u tischwette -f`
+
+Der Spielstand liegt auf dem Server in `/var/lib/tischwette/state.json` und übersteht `deploy-tischwette`,
+aber **keinen Neuaufbau des Servers**. Nach der Hochzeit (und vor jedem Neuaufbau) sichern:
+
+```bash
+scp root@<IP>:/var/lib/tischwette/state.json ./tischwette-backup.json
+```
+
+Nach der Hochzeit abschalten: `tischwette_enabled = false` setzen und `terraform apply` (entfernt den DNS-Eintrag;
+die App selbst verschwindet beim nächsten Neuaufbau).
 
 ## Wichtig
 
