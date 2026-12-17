@@ -60,7 +60,7 @@ Code: <https://github.com/jeel-st/paypal-visibility>. Das Repo muss **öffentlic
 Zugangsdaten später ändern, **ohne** Neuaufbau (ein geänderter Wert in `terraform.tfvars` wirkt erst beim nächsten Neuaufbau):
 
 ```bash
-ssh root@<IP> 'nano /etc/tischwette/tischwette.env && systemctl restart tischwette'
+ssh -t root@<IP> 'nano /etc/tischwette/tischwette.env && systemctl restart tischwette'
 ```
 
 Logs ansehen: `ssh root@<IP> journalctl -u tischwette -f`
